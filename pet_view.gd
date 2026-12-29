@@ -1,0 +1,124 @@
+extends Node2D
+# 화면 그리기 (View). 캐릭터, 하트, 말풍선, Zzz를 담당한다.
+
+# 그림(sprite sheet)에서 동작별 줄 번호
+enum Anim { WALK, REST, SLEEP, HELD, JUMP }
+
+const HEART_TIME := 1.2     # 하트가 떠 있는 시간(초)
+
+var sprite: Sprite2D
+var heart := Sprite2D.new()
+var bubble := Sprite2D.new()   # 배고플 때 뜨는 밥그릇 말풍선
+var zzz := Label.new()
+var heart_left := 0.0
+var anim_time := 0.0
+
+
+func setup(target: Sprite2D) -> void:
+	sprite = target
+	# 도트가 흐려지지 않게 그대로 확대한다
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sprite.scale = Vector2(4, 4)
+	sprite.position = Vector2(64, 64)
+	setup_heart()
+	setup_bubble()
+	setup_zzz()
+
+
+func set_pet(pet_id: String) -> void:
+	sprite.texture = load("res://%s.png" % pet_id)
+	sprite.hframes = 4
+	sprite.vframes = 4
+
+
+func animate(delta: float, anim: Anim, direction: int) -> void:
+	anim_time += delta
+	var row := 0
+	var fps := 8.0
+	match anim:
+		Anim.JUMP:
+			fps = 12.0            # 점프 중에는 걷는 그림을 빠르게
+		Anim.HELD:
+			row = 3
+			fps = 6.0
+		Anim.REST:
+			row = 1
+			fps = 2.0
+		Anim.SLEEP:
+			row = 2
+			fps = 1.5
+	sprite.frame = row * 4 + int(anim_time * fps) % 4
+	sprite.flip_h = direction < 0
+
+
+func show_heart() -> void:
+	heart_left = HEART_TIME
+
+
+func update_effects(delta: float, hungry: bool, sleeping: bool) -> void:
+	bubble.visible = hungry
+	zzz.visible = sleeping
+	heart_left = maxf(heart_left - delta, 0.0)
+	heart.visible = heart_left > 0.0
+	var progress := 1.0 - heart_left / HEART_TIME
+	heart.position = Vector2(64, 36 - 22 * progress)   # 위로 떠오르며
+	heart.modulate.a = 1.0 - progress * progress       # 점점 사라진다
+
+
+func setup_heart() -> void:
+	heart.texture = pixel_art([
+		".##.##.",
+		"#######",
+		"#######",
+		".#####.",
+		"..###..",
+		"...#...",
+	], {"#": Color(1.0, 0.35, 0.45)})
+	heart.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	heart.scale = Vector2(4, 4)
+	heart.visible = false
+	add_child(heart)
+
+
+func setup_bubble() -> void:
+	bubble.texture = pixel_art([
+		".#########.",
+		"#ooooooooo#",
+		"#ooofffooo#",
+		"#oofffffoo#",
+		"#obbbbbbbo#",
+		"#oobbbbboo#",
+		"#ooooooooo#",
+		".#########.",
+		"....#o#....",
+		".....#.....",
+	], {
+		"#": Color(0.23, 0.14, 0.12), "o": Color.WHITE,
+		"f": Color(0.72, 0.48, 0.25), "b": Color(0.35, 0.6, 0.9),
+	})
+	bubble.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	bubble.scale = Vector2(3, 3)
+	bubble.position = Vector2(26, 24)
+	bubble.visible = false
+	add_child(bubble)
+
+
+func setup_zzz() -> void:
+	zzz.text = "Zzz"
+	zzz.position = Vector2(84, 40)
+	zzz.add_theme_font_size_override("font_size", 24)
+	zzz.add_theme_color_override("font_outline_color", Color.BLACK)
+	zzz.add_theme_constant_override("outline_size", 6)
+	zzz.visible = false
+	add_child(zzz)
+
+
+# 그림 파일 없이 글자 배열로 도트 그림을 만든다
+func pixel_art(rows: Array, colors: Dictionary) -> ImageTexture:
+	var width: int = rows[0].length()
+	var image := Image.create_empty(width, rows.size(), false, Image.FORMAT_RGBA8)
+	for y in rows.size():
+		for x in width:
+			if colors.has(rows[y][x]):
+				image.set_pixel(x, y, colors[rows[y][x]])
+	return ImageTexture.create_from_image(image)
