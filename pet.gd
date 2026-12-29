@@ -9,6 +9,11 @@ const SAVE_PATH := "user://pet.cfg"
 const PETS := ["cat", "dog"]
 const PET_NAMES := ["고양이", "강아지"]
 const MENU_QUIT := 100
+const HEART_TIME := 1.2     # 하트가 떠 있는 시간(초)
+
+var heart := Sprite2D.new()
+var heart_left := 0.0
+var press_mouse := Vector2i.ZERO
 
 var pet_index := 0
 var anim_time := 0.0
@@ -41,6 +46,8 @@ func _ready() -> void:
 	load_choice()
 	set_pet(pet_index)
 	setup_menu(screen_scale)
+
+	setup_heart()
 
 	zzz.text = "Zzz"
 	zzz.position = Vector2(84, 40)
@@ -143,7 +150,37 @@ func animate(delta: float, falling: bool) -> void:
 	sprite.flip_h = direction < 0
 
 
+# 그림 파일 없이 도트 하트를 코드로 만든다
+func setup_heart() -> void:
+	var shape := [".##.##.", "#######", "#######", ".#####.", "..###..", "...#..."]
+	var image := Image.create_empty(7, 6, false, Image.FORMAT_RGBA8)
+	for y in shape.size():
+		for x in 7:
+			if shape[y][x] == "#":
+				image.set_pixel(x, y, Color(1.0, 0.35, 0.45))
+	heart.texture = ImageTexture.create_from_image(image)
+	heart.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	heart.scale = Vector2(4, 4)
+	heart.visible = false
+	add_child(heart)
+
+
+func pet_the_pet() -> void:
+	change_state(State.REST)   # 앉아서 좋아한다
+	state_time = 2.0
+	heart_left = HEART_TIME
+
+
+func update_heart(delta: float) -> void:
+	heart_left = maxf(heart_left - delta, 0.0)
+	heart.visible = heart_left > 0.0
+	var progress := 1.0 - heart_left / HEART_TIME
+	heart.position = Vector2(64, 36 - 22 * progress)   # 위로 떠오르며
+	heart.modulate.a = 1.0 - progress * progress       # 점점 사라진다
+
+
 func _process(delta: float) -> void:
+	update_heart(delta)
 	if menu.visible:          # 메뉴를 고르는 동안은 멈춘다
 		return
 	if dragging:
@@ -181,7 +218,13 @@ func _input(event: InputEvent) -> void:
 		open_menu()
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		dragging = event.pressed
-		if dragging:
+		if not dragging:
+			# 거의 안 움직이고 뗐으면 쓰다듬기로 본다
+			var moved := Vector2(DisplayServer.mouse_get_position() - press_mouse).length()
+			if moved < 6.0 * DisplayServer.screen_get_scale(window.current_screen):
+				pet_the_pet()
+		else:
+			press_mouse = DisplayServer.mouse_get_position()
 			velocity_y = 0.0
 			change_state(State.WALK)   # 잡으면 깨어난다
 			drag_offset = DisplayServer.mouse_get_position() - window.position
