@@ -9,6 +9,11 @@ const SAVE_PATH := "user://pet.cfg"
 const PETS := ["cat", "dog"]
 const PET_NAMES := ["고양이", "강아지"]
 const MENU_QUIT := 100
+const MENU_FEED := 101
+const HUNGER_SECONDS := 60     # 테스트용 1분. 확인 후 3 * 60 * 60 (3시간)으로 늘리기
+
+var bubble := Sprite2D.new()   # 배고플 때 뜨는 밥그릇 말풍선
+var last_fed := 0              # 마지막으로 밥 먹은 시각(유닉스 시간)
 const HEART_TIME := 1.2     # 하트가 떠 있는 시간(초)
 
 var heart := Sprite2D.new()
@@ -48,6 +53,7 @@ func _ready() -> void:
 	setup_menu(screen_scale)
 
 	setup_heart()
+	setup_bubble()
 
 	zzz.text = "Zzz"
 	zzz.position = Vector2(84, 40)
@@ -93,14 +99,19 @@ func set_pet(index: int) -> void:
 
 
 func load_choice() -> void:
+	var now := int(Time.get_unix_time_from_system())
+	last_fed = now
 	var config := ConfigFile.new()
 	if config.load(SAVE_PATH) == OK:
 		pet_index = clampi(config.get_value("pet", "index", 0), 0, PETS.size() - 1)
+		last_fed = config.get_value("pet", "last_fed", now)
+	save_choice()
 
 
 func save_choice() -> void:
 	var config := ConfigFile.new()
 	config.set_value("pet", "index", pet_index)
+	config.set_value("pet", "last_fed", last_fed)
 	config.save(SAVE_PATH)
 
 
@@ -110,6 +121,7 @@ func setup_menu(screen_scale: float) -> void:
 	for i in PETS.size():
 		menu.add_radio_check_item(PET_NAMES[i], i)
 	menu.add_separator()
+	menu.add_item("밥 주기", MENU_FEED)
 	menu.add_item("종료", MENU_QUIT)
 	menu.add_theme_font_size_override("font_size", int(14 * screen_scale))
 	menu.id_pressed.connect(_on_menu_pressed)
@@ -119,6 +131,8 @@ func setup_menu(screen_scale: float) -> void:
 func open_menu() -> void:
 	for i in PETS.size():
 		menu.set_item_checked(i, i == pet_index)
+	# 배고플 때만 밥을 줄 수 있다
+	menu.set_item_disabled(menu.get_item_index(MENU_FEED), not is_hungry())
 	menu.reset_size()
 	menu.position = DisplayServer.mouse_get_position() - Vector2i(0, menu.size.y)
 	menu.popup()
@@ -127,6 +141,9 @@ func open_menu() -> void:
 func _on_menu_pressed(id: int) -> void:
 	if id == MENU_QUIT:
 		get_tree().quit()
+		return
+	if id == MENU_FEED:
+		feed()
 		return
 	set_pet(id)
 	save_choice()
@@ -165,6 +182,47 @@ func setup_heart() -> void:
 	add_child(heart)
 
 
+# 흰 말풍선 안에 밥그릇을 도트로 그린다
+func setup_bubble() -> void:
+	var shape := [
+		".#########.",
+		"#ooooooooo#",
+		"#ooofffooo#",
+		"#oofffffoo#",
+		"#obbbbbbbo#",
+		"#oobbbbboo#",
+		"#ooooooooo#",
+		".#########.",
+		"....#o#....",
+		".....#.....",
+	]
+	var colors := {
+		"#": Color(0.23, 0.14, 0.12), "o": Color.WHITE,
+		"f": Color(0.72, 0.48, 0.25), "b": Color(0.35, 0.6, 0.9),
+	}
+	var image := Image.create_empty(11, shape.size(), false, Image.FORMAT_RGBA8)
+	for y in shape.size():
+		for x in 11:
+			if colors.has(shape[y][x]):
+				image.set_pixel(x, y, colors[shape[y][x]])
+	bubble.texture = ImageTexture.create_from_image(image)
+	bubble.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	bubble.scale = Vector2(3, 3)
+	bubble.position = Vector2(26, 24)
+	bubble.visible = false
+	add_child(bubble)
+
+
+func is_hungry() -> bool:
+	return int(Time.get_unix_time_from_system()) - last_fed >= HUNGER_SECONDS
+
+
+func feed() -> void:
+	last_fed = int(Time.get_unix_time_from_system())
+	save_choice()
+	pet_the_pet()              # 먹고 나면 하트
+
+
 func pet_the_pet() -> void:
 	change_state(State.REST)   # 앉아서 좋아한다
 	state_time = 2.0
@@ -181,6 +239,7 @@ func update_heart(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	update_heart(delta)
+	bubble.visible = is_hungry()
 	if menu.visible:          # 메뉴를 고르는 동안은 멈춘다
 		return
 	if dragging:
