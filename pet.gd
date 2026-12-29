@@ -1,0 +1,55 @@
+extends Node2D
+
+const WALK_SPEED := 60.0   # 초당 걷는 거리
+const GRAVITY := 1800.0    # 떨어지는 가속도
+
+var pos := Vector2.ZERO
+var velocity_y := 0.0
+var direction := 1
+var dragging := false
+var drag_offset := Vector2i.ZERO
+
+@onready var sprite: Sprite2D = $Sprite2D
+@onready var window: Window = get_window()
+
+
+func _ready() -> void:
+	# 레티나 화면에서도 같은 크기로 보이게 화면 배율을 곱한다
+	var screen_scale := DisplayServer.screen_get_scale(window.current_screen)
+	window.size = Vector2i(Vector2(128, 128) * screen_scale)
+	pos = Vector2(window.position)
+
+
+func _process(delta: float) -> void:
+	if dragging:
+		pos = Vector2(DisplayServer.mouse_get_position() - drag_offset)
+		window.position = Vector2i(pos)
+		return
+
+	var screen_scale := DisplayServer.screen_get_scale(window.current_screen)
+	# Dock과 메뉴바를 뺀 영역
+	var area := DisplayServer.screen_get_usable_rect(window.current_screen)
+	var floor_y := float(area.end.y - window.size.y)
+
+	if pos.y < floor_y:
+		velocity_y += GRAVITY * screen_scale * delta
+		pos.y = minf(pos.y + velocity_y * delta, floor_y)
+	else:
+		velocity_y = 0.0
+		pos.y = floor_y
+		pos.x += direction * WALK_SPEED * screen_scale * delta
+		if pos.x <= area.position.x:
+			direction = 1
+		elif pos.x >= area.end.x - window.size.x:
+			direction = -1
+
+	sprite.flip_h = direction < 0
+	window.position = Vector2i(pos)
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		dragging = event.pressed
+		if dragging:
+			velocity_y = 0.0
+			drag_offset = DisplayServer.mouse_get_position() - window.position
