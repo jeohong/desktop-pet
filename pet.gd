@@ -11,6 +11,9 @@ const PET_NAMES := ["고양이", "강아지"]
 const MENU_QUIT := 100
 const MENU_FEED := 101
 const MENU_AFFINITY := 102
+const MENU_SIZE := 200         # 200, 201, 202 = 작게, 보통, 크게
+const SIZES := [0.75, 1.0, 1.5]
+const SIZE_NAMES := ["작게", "보통", "크게"]
 const PET_POINTS := 1          # 쓰다듬기 친밀도
 const FEED_POINTS := 5         # 밥 주기 친밀도
 const PET_COOLDOWN := 60       # 쓰다듬기 점수는 1분에 한 번
@@ -20,6 +23,7 @@ const JUMP_LEVEL := 2          # 이 레벨부터 기분 좋으면 점프
 var affinity := [0, 0]         # PETS 순서대로 따로 저장
 var last_pet_point := [0, 0]
 var jumping := false
+var size_index := 1
 const HUNGER_SECONDS := 3 * 60 * 60   # 3시간
 
 var bubble := Sprite2D.new()   # 배고플 때 뜨는 밥그릇 말풍선
@@ -59,6 +63,7 @@ func _ready() -> void:
 	sprite.scale = Vector2(4, 4)
 	sprite.position = Vector2(64, 64)
 	load_choice()
+	apply_size()
 	set_pet(pet_index)
 	setup_menu(screen_scale)
 
@@ -108,6 +113,15 @@ func set_pet(index: int) -> void:
 	sprite.vframes = 4
 
 
+# 창 크기를 바꾸면 안의 그림도 같이 커지고 작아진다
+func apply_size() -> void:
+	var screen_scale := DisplayServer.screen_get_scale(window.current_screen)
+	var old_height := window.size.y
+	window.size = Vector2i(Vector2(128, 128) * screen_scale * SIZES[size_index])
+	pos.y += old_height - window.size.y   # 발 위치는 그대로
+	window.position = Vector2i(pos)
+
+
 func load_choice() -> void:
 	var now := int(Time.get_unix_time_from_system())
 	last_fed = now
@@ -115,6 +129,7 @@ func load_choice() -> void:
 	if config.load(SAVE_PATH) == OK:
 		pet_index = clampi(config.get_value("pet", "index", 0), 0, PETS.size() - 1)
 		last_fed = config.get_value("pet", "last_fed", now)
+		size_index = clampi(config.get_value("pet", "size", 1), 0, SIZES.size() - 1)
 		for i in PETS.size():
 			affinity[i] = config.get_value("affinity", PETS[i], 0)
 	save_choice()
@@ -124,6 +139,7 @@ func save_choice() -> void:
 	var config := ConfigFile.new()
 	config.set_value("pet", "index", pet_index)
 	config.set_value("pet", "last_fed", last_fed)
+	config.set_value("pet", "size", size_index)
 	for i in PETS.size():
 		config.set_value("affinity", PETS[i], affinity[i])
 	config.save(SAVE_PATH)
@@ -134,6 +150,9 @@ func setup_menu(screen_scale: float) -> void:
 	get_viewport().gui_embed_subwindows = false
 	for i in PETS.size():
 		menu.add_radio_check_item(PET_NAMES[i], i)
+	menu.add_separator()
+	for i in SIZES.size():
+		menu.add_radio_check_item(SIZE_NAMES[i], MENU_SIZE + i)
 	menu.add_separator()
 	menu.add_item("", MENU_AFFINITY)       # 글자는 열 때마다 채운다
 	menu.set_item_disabled(menu.get_item_index(MENU_AFFINITY), true)
@@ -149,6 +168,8 @@ func open_menu() -> void:
 		menu.set_item_checked(i, i == pet_index)
 	# 배고플 때만 밥을 줄 수 있다
 	menu.set_item_disabled(menu.get_item_index(MENU_FEED), not is_hungry())
+	for i in SIZES.size():
+		menu.set_item_checked(menu.get_item_index(MENU_SIZE + i), i == size_index)
 	menu.set_item_text(menu.get_item_index(MENU_AFFINITY),
 			"친밀도 Lv.%d (%d점)" % [level(), affinity[pet_index]])
 	menu.reset_size()
@@ -162,6 +183,11 @@ func _on_menu_pressed(id: int) -> void:
 		return
 	if id == MENU_FEED:
 		feed()
+		return
+	if id >= MENU_SIZE:
+		size_index = id - MENU_SIZE
+		apply_size()
+		save_choice()
 		return
 	set_pet(id)
 	save_choice()
