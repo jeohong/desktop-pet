@@ -10,7 +10,7 @@ const PETS := ["cat", "dog"]
 const PET_NAMES := ["고양이", "강아지"]
 const MENU_QUIT := 100
 const MENU_FEED := 101
-const HUNGER_SECONDS := 60     # 테스트용 1분. 확인 후 3 * 60 * 60 (3시간)으로 늘리기
+const HUNGER_SECONDS := 3 * 60 * 60   # 3시간
 
 var bubble := Sprite2D.new()   # 배고플 때 뜨는 밥그릇 말풍선
 var last_fed := 0              # 마지막으로 밥 먹은 시각(유닉스 시간)
