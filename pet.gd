@@ -10,6 +10,16 @@ const PETS := ["cat", "dog"]
 const PET_NAMES := ["고양이", "강아지"]
 const MENU_QUIT := 100
 const MENU_FEED := 101
+const MENU_AFFINITY := 102
+const PET_POINTS := 1          # 쓰다듬기 친밀도
+const FEED_POINTS := 5         # 밥 주기 친밀도
+const PET_COOLDOWN := 60       # 쓰다듬기 점수는 1분에 한 번
+const POINTS_PER_LEVEL := 10
+const JUMP_LEVEL := 2          # 이 레벨부터 기분 좋으면 점프
+
+var affinity := [0, 0]         # PETS 순서대로 따로 저장
+var last_pet_point := [0, 0]
+var jumping := false
 const HUNGER_SECONDS := 3 * 60 * 60   # 3시간
 
 var bubble := Sprite2D.new()   # 배고플 때 뜨는 밥그릇 말풍선
@@ -105,6 +115,8 @@ func load_choice() -> void:
 	if config.load(SAVE_PATH) == OK:
 		pet_index = clampi(config.get_value("pet", "index", 0), 0, PETS.size() - 1)
 		last_fed = config.get_value("pet", "last_fed", now)
+		for i in PETS.size():
+			affinity[i] = config.get_value("affinity", PETS[i], 0)
 	save_choice()
 
 
@@ -112,6 +124,8 @@ func save_choice() -> void:
 	var config := ConfigFile.new()
 	config.set_value("pet", "index", pet_index)
 	config.set_value("pet", "last_fed", last_fed)
+	for i in PETS.size():
+		config.set_value("affinity", PETS[i], affinity[i])
 	config.save(SAVE_PATH)
 
 
@@ -121,6 +135,8 @@ func setup_menu(screen_scale: float) -> void:
 	for i in PETS.size():
 		menu.add_radio_check_item(PET_NAMES[i], i)
 	menu.add_separator()
+	menu.add_item("", MENU_AFFINITY)       # 글자는 열 때마다 채운다
+	menu.set_item_disabled(menu.get_item_index(MENU_AFFINITY), true)
 	menu.add_item("밥 주기", MENU_FEED)
 	menu.add_item("종료", MENU_QUIT)
 	menu.add_theme_font_size_override("font_size", int(14 * screen_scale))
@@ -133,6 +149,8 @@ func open_menu() -> void:
 		menu.set_item_checked(i, i == pet_index)
 	# 배고플 때만 밥을 줄 수 있다
 	menu.set_item_disabled(menu.get_item_index(MENU_FEED), not is_hungry())
+	menu.set_item_text(menu.get_item_index(MENU_AFFINITY),
+			"친밀도 Lv.%d (%d점)" % [level(), affinity[pet_index]])
 	menu.reset_size()
 	menu.position = DisplayServer.mouse_get_position() - Vector2i(0, menu.size.y)
 	menu.popup()
@@ -154,7 +172,9 @@ func animate(delta: float, falling: bool) -> void:
 	anim_time += delta
 	var row := 0
 	var fps := 8.0
-	if dragging or falling:
+	if jumping:
+		fps = 12.0            # 점프 중에는 걷는 그림을 빠르게
+	elif dragging or falling:
 		row = 3
 		fps = 6.0
 	elif state == State.REST:
@@ -217,8 +237,32 @@ func is_hungry() -> bool:
 	return int(Time.get_unix_time_from_system()) - last_fed >= HUNGER_SECONDS
 
 
+func level() -> int:
+	return 1 + affinity[pet_index] / POINTS_PER_LEVEL
+
+
+# 클릭으로 쓰다듬었을 때: 점수는 쿨타임, 반응은 매번
+func stroke() -> void:
+	var now := int(Time.get_unix_time_from_system())
+	if now - last_pet_point[pet_index] >= PET_COOLDOWN:
+		last_pet_point[pet_index] = now
+		affinity[pet_index] += PET_POINTS
+		save_choice()
+	pet_the_pet()
+
+
+func jump() -> void:
+	if jumping:
+		return
+	jumping = true
+	var screen_scale := DisplayServer.screen_get_scale(window.current_screen)
+	velocity_y = -450.0 * screen_scale
+	pos.y -= 1.0               # 바닥에서 살짝 띄우면 중력이 나머지를 처리한다
+
+
 func feed() -> void:
 	last_fed = int(Time.get_unix_time_from_system())
+	affinity[pet_index] += FEED_POINTS
 	save_choice()
 	pet_the_pet()              # 먹고 나면 하트
 
@@ -227,6 +271,8 @@ func pet_the_pet() -> void:
 	change_state(State.REST)   # 앉아서 좋아한다
 	state_time = 2.0
 	heart_left = HEART_TIME
+	if level() >= JUMP_LEVEL:
+		jump()
 
 
 func update_heart(delta: float) -> void:
@@ -260,6 +306,7 @@ func _process(delta: float) -> void:
 	else:
 		velocity_y = 0.0
 		pos.y = floor_y
+		jumping = false
 		update_state(delta)
 		if state == State.WALK:
 			pos.x += direction * WALK_SPEED * screen_scale * delta
@@ -281,9 +328,10 @@ func _input(event: InputEvent) -> void:
 			# 거의 안 움직이고 뗐으면 쓰다듬기로 본다
 			var moved := Vector2(DisplayServer.mouse_get_position() - press_mouse).length()
 			if moved < 6.0 * DisplayServer.screen_get_scale(window.current_screen):
-				pet_the_pet()
+				stroke()
 		else:
 			press_mouse = DisplayServer.mouse_get_position()
 			velocity_y = 0.0
+			jumping = false
 			change_state(State.WALK)   # 잡으면 깨어난다
 			drag_offset = DisplayServer.mouse_get_position() - window.position
