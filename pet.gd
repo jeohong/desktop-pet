@@ -5,6 +5,7 @@ const PetData := preload("res://pet_data.gd")
 const PetView := preload("res://pet_view.gd")
 const PetMenu := preload("res://pet_menu.gd")
 const Hairballs := preload("res://hairballs.gd")
+const Shop := preload("res://shop.gd")
 
 const WALK_SPEED := 60.0   # 초당 걷는 거리
 const GRAVITY := 1800.0    # 떨어지는 가속도
@@ -16,6 +17,7 @@ var data := PetData.new()
 var view := PetView.new()
 var menu := PetMenu.new()
 var hairballs := Hairballs.new()
+var shop := Shop.new()
 
 var state := State.WALK
 var state_time := 5.0      # 지금 상태가 끝날 때까지 남은 시간(초)
@@ -42,6 +44,12 @@ func _ready() -> void:
 	setup_menu()
 	add_child(hairballs)
 	hairballs.setup(data)
+	add_child(shop)
+	shop.setup(data)
+	shop.snack_bought.connect(be_happy)
+	shop.hat_changed.connect(view.set_hat)
+	menu.shop_requested.connect(shop.open)
+	view.set_hat(data.hat)
 	change_state(State.WALK)
 
 

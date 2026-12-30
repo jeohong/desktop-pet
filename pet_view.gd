@@ -10,6 +10,7 @@ var sprite: Sprite2D
 var heart := Sprite2D.new()
 var bubble := Sprite2D.new()   # 배고플 때 뜨는 밥그릇 말풍선
 var zzz := Label.new()
+var hat := Sprite2D.new()
 var heart_left := 0.0
 var anim_time := 0.0
 
@@ -20,6 +21,11 @@ func setup(target: Sprite2D) -> void:
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	sprite.scale = Vector2(4, 4)
 	sprite.position = Vector2(64, 64)
+	hat.centered = false
+	hat.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	hat.scale = Vector2(4, 4)
+	hat.visible = false
+	add_child(hat)
 	setup_heart()
 	setup_bubble()
 	setup_zzz()
@@ -49,6 +55,45 @@ func animate(delta: float, anim: Anim, direction: int) -> void:
 			fps = 1.5
 	sprite.frame = row * 4 + int(anim_time * fps) % 4
 	sprite.flip_h = direction < 0
+	place_hat(row)
+
+
+func set_hat(id: String) -> void:
+	hat.visible = id != ""
+	if id == "party":
+		hat.texture = pixel_art([
+			"...y...",
+			"..#p#..",
+			"..#y#..",
+			".#ppp#.",
+			"#yyyyy#",
+		], {"#": Color("3a241e"), "p": Color("e8556f"), "y": Color("ffe066")})
+	elif id == "crown":
+		hat.texture = pixel_art([
+			"#..#..#",
+			"##.#.##",
+			"#y#y#y#",
+			"#yryry#",
+			"#######",
+		], {"#": Color("8a5a00"), "y": Color("ffd84a"), "r": Color("e8556f")})
+
+
+# 동작마다 머리 위치가 달라서 모자를 따라 옮긴다
+func place_hat(row: int) -> void:
+	if not hat.visible:
+		return
+	# 그림 한 칸(32x32) 안에서 머리 가운데 x와 정수리 y
+	var head := Vector2(23, 9 - sprite.frame % 2)    # 걷기(위아래로 흔들림)
+	if row == 1:
+		head = Vector2(16, 8)
+	elif row == 2:
+		head = Vector2(22, 19)
+	elif row == 3:
+		head = Vector2(16, 4)
+	var x := head.x + 0.5
+	if sprite.flip_h:
+		x = 32.0 - x
+	hat.position = Vector2(x - 3.5, head.y - 4.0) * 4.0
 
 
 func show_heart() -> void:

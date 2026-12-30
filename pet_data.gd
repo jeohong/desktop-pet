@@ -23,6 +23,13 @@ const GOLDEN_COINS := 30
 const GOLDEN_CHANCE := 0.05    # 황금 털뭉치 확률
 const STROKE_DROP_CHANCE := 0.2
 
+const SNACK_PRICE := 30
+const SNACK_POINTS := 10       # 간식 친밀도
+const HATS := {
+	"party": {"name": "고깔모자", "price": 100},
+	"crown": {"name": "왕관", "price": 300},
+}
+
 var pet_index := 0
 var size_index := 1
 var last_fed := 0              # 마지막으로 밥 먹은 시각(유닉스 시간)
@@ -30,6 +37,8 @@ var affinity := [0, 0]         # PETS 순서대로 따로 저장
 var last_pet_point := [0, 0]
 var coins := 0                 # 고양이와 강아지가 함께 쓴다
 var coin_time := 0.0           # 다음 코인까지 쌓인 시간
+var owned_hats: Array = []     # 산 모자
+var hat := ""                  # 쓰고 있는 모자 (없으면 "")
 
 
 func load_data() -> void:
@@ -42,6 +51,10 @@ func load_data() -> void:
 		for i in PETS.size():
 			affinity[i] = config.get_value("affinity", PETS[i], 0)
 		coins = config.get_value("wallet", "coins", 0)
+		owned_hats = config.get_value("shop", "owned_hats", [])
+		hat = config.get_value("shop", "hat", "")
+		if not HATS.has(hat):
+			hat = ""
 	save_data()
 
 
@@ -53,6 +66,8 @@ func save_data() -> void:
 	for i in PETS.size():
 		config.set_value("affinity", PETS[i], affinity[i])
 	config.set_value("wallet", "coins", coins)
+	config.set_value("shop", "owned_hats", owned_hats)
+	config.set_value("shop", "hat", hat)
 	config.save(SAVE_PATH)
 
 
@@ -128,3 +143,26 @@ func add_play_time(delta: float) -> void:
 		coin_time -= COIN_INTERVAL
 		coins += TIME_COINS
 		save_data()
+
+
+func buy_snack() -> bool:
+	if coins < SNACK_PRICE:
+		return false
+	coins -= SNACK_PRICE
+	affinity[pet_index] += SNACK_POINTS
+	save_data()
+	return true
+
+
+# 없으면 사서 쓰고, 있으면 쓰거나 벗는다
+func use_hat(id: String) -> bool:
+	if not owned_hats.has(id):
+		if coins < HATS[id]["price"]:
+			return false
+		coins -= HATS[id]["price"]
+		owned_hats.append(id)
+		hat = id
+	else:
+		hat = "" if hat == id else id
+	save_data()
+	return true
