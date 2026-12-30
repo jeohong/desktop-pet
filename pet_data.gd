@@ -23,6 +23,11 @@ const GOLDEN_COINS := 30
 const GOLDEN_CHANCE := 0.05    # 황금 털뭉치 확률
 const STROKE_DROP_CHANCE := 0.2
 
+const PLAY_COOLDOWN := 5 * 60  # 놀이 보상은 5분에 한 번
+const PLAY_POINTS := 3
+const PLAY_COINS := 5          # 기본 보상, 잡을 때마다 +1
+const PLAY_MAX_BONUS := 10
+
 const SNACK_PRICE := 30
 const SNACK_POINTS := 10       # 간식 친밀도
 const HATS := {
@@ -39,6 +44,7 @@ var coins := 0                 # 고양이와 강아지가 함께 쓴다
 var coin_time := 0.0           # 다음 코인까지 쌓인 시간
 var owned_hats: Array = []     # 산 모자
 var hat := ""                  # 쓰고 있는 모자 (없으면 "")
+var last_play := 0             # 마지막으로 놀이 보상을 받은 시각
 
 
 func load_data() -> void:
@@ -55,6 +61,7 @@ func load_data() -> void:
 		hat = config.get_value("shop", "hat", "")
 		if not HATS.has(hat):
 			hat = ""
+		last_play = config.get_value("pet", "last_play", 0)
 	save_data()
 
 
@@ -62,6 +69,7 @@ func save_data() -> void:
 	var config := ConfigFile.new()
 	config.set_value("pet", "index", pet_index)
 	config.set_value("pet", "size", size_index)
+	config.set_value("pet", "last_play", last_play)
 	config.set_value("pet", "last_fed", last_fed)
 	for i in PETS.size():
 		config.set_value("affinity", PETS[i], affinity[i])
@@ -166,3 +174,16 @@ func use_hat(id: String) -> bool:
 		hat = "" if hat == id else id
 	save_data()
 	return true
+
+
+
+# 놀이를 끝내고 받은 코인. 쿨타임이면 0
+func finish_play(catches: int) -> int:
+	if now() - last_play < PLAY_COOLDOWN:
+		return 0
+	last_play = now()
+	var amount := PLAY_COINS + mini(catches, PLAY_MAX_BONUS)
+	coins += amount
+	affinity[pet_index] += PLAY_POINTS
+	save_data()
+	return amount

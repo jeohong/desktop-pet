@@ -6,10 +6,13 @@ const PetView := preload("res://pet_view.gd")
 const PetMenu := preload("res://pet_menu.gd")
 const Hairballs := preload("res://hairballs.gd")
 const Shop := preload("res://shop.gd")
+const Toy := preload("res://toy.gd")
 
 const WALK_SPEED := 60.0   # 초당 걷는 거리
 const GRAVITY := 1800.0    # 떨어지는 가속도
 const JUMP_SPEED := 450.0
+const PLAY_TIME := 20.0     # 놀이 시간(초)
+const CHASE_SPEED := 180.0  # 장난감을 쫓는 속도
 
 enum State { WALK, REST, SLEEP }
 
@@ -18,6 +21,12 @@ var view := PetView.new()
 var menu := PetMenu.new()
 var hairballs := Hairballs.new()
 var shop := Shop.new()
+var toy := Toy.new()
+
+var play_left := 0.0       # 0보다 크면 노는 중
+var catches := 0
+var caught := false        # 이번 점프에서 이미 잡았는지
+var jump_wait := 0.0
 
 var state := State.WALK
 var state_time := 5.0      # 지금 상태가 끝날 때까지 남은 시간(초)
@@ -50,6 +59,9 @@ func _ready() -> void:
 	shop.hat_changed.connect(view.set_hat)
 	menu.shop_requested.connect(shop.open)
 	view.set_hat(data.hat)
+	add_child(toy)
+	toy.setup()
+	menu.play_requested.connect(toggle_play)
 	change_state(State.WALK)
 
 
@@ -140,12 +152,59 @@ func be_happy() -> void:
 		jump()
 
 
-func jump() -> void:
+func jump(speed := JUMP_SPEED) -> void:
 	if jumping:
 		return
 	jumping = true
-	velocity_y = -JUMP_SPEED * screen_scale()
+	velocity_y = -speed * screen_scale()
 	pos.y -= 1.0               # 바닥에서 살짝 띄우면 중력이 나머지를 처리한다
+
+
+# ── 놀이 ──
+
+func toggle_play() -> void:
+	if play_left > 0.0:
+		end_play()
+		return
+	play_left = PLAY_TIME
+	catches = 0
+	toy.open()
+
+
+func end_play() -> void:
+	play_left = 0.0
+	toy.hide()
+	if data.finish_play(catches) > 0:
+		be_happy()
+	else:
+		change_state(State.WALK)
+
+
+# 장난감을 따라 뛰고, 머리 위에 있으면 점프한다
+func chase(delta: float, area: Rect2i) -> void:
+	var s := screen_scale()
+	var target := toy.feather()
+	var dx := target.x - (pos.x + window.size.x / 2.0)
+	var near := absf(dx) < 20.0 * s
+	state = State.REST if near else State.WALK
+	if not near:
+		direction = 1 if dx > 0 else -1
+		pos.x += direction * minf(absf(dx), CHASE_SPEED * s * delta)
+		pos.x = clampf(pos.x, area.position.x, maxf(area.position.x, area.end.x - window.size.x))
+	# 바닥에서 장난감까지의 높이에 맞춰 점프
+	var height := area.end.y - target.y
+	if absf(dx) < 60.0 * s and height < 300.0 * s and jump_wait <= 0.0:
+		jump_wait = 1.0
+		caught = false
+		var rise := maxf(height - window.size.y / 2.0, 20.0 * s) / s
+		jump(clampf(sqrt(2.0 * GRAVITY * rise), 250.0, 900.0))
+
+
+func check_catch() -> void:
+	if not caught and Rect2(pos, window.size).has_point(toy.feather()):
+		caught = true
+		catches += 1
+		view.show_heart()
 
 
 # ── 매 프레임 ──
@@ -170,6 +229,11 @@ func _process(delta: float) -> void:
 	view.update_effects(delta, data.is_hungry(), state == State.SLEEP)
 	if menu.visible:          # 메뉴를 고르는 동안은 멈춘다
 		return
+	if play_left > 0.0:
+		play_left -= delta
+		jump_wait -= delta
+		if play_left <= 0.0:
+			end_play()
 	if dragging:
 		pos = Vector2(DisplayServer.mouse_get_position() - drag_offset)
 		window.position = Vector2i(pos)
@@ -184,13 +248,18 @@ func _process(delta: float) -> void:
 	if falling:
 		velocity_y += GRAVITY * screen_scale() * delta
 		pos.y = minf(pos.y + velocity_y * delta, floor_y)
+		if play_left > 0.0:
+			check_catch()
 	else:
 		velocity_y = 0.0
 		pos.y = floor_y
 		jumping = false
-		update_state(delta)
-		if state == State.WALK:
-			walk(delta, area)
+		if play_left > 0.0:
+			chase(delta, area)
+		else:
+			update_state(delta)
+			if state == State.WALK:
+				walk(delta, area)
 
 	view.animate(delta, current_anim(falling), direction)
 	window.position = Vector2i(pos)
@@ -210,7 +279,7 @@ func _input(event: InputEvent) -> void:
 	if not event is InputEventMouseButton:
 		return
 	if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
-		menu.open(data)
+		menu.open(data, play_left > 0.0)
 	elif event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			grab()
