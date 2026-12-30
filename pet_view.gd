@@ -11,6 +11,10 @@ var heart := Sprite2D.new()
 var bubble := Sprite2D.new()   # 배고플 때 뜨는 밥그릇 말풍선
 var zzz := Label.new()
 var hat := Sprite2D.new()
+var flag := Sprite2D.new()
+var paw := Sprite2D.new()      # 깃발을 쥔 앞발
+var paw_colors := {"cat": Color("f29c46"), "dog": Color("d7a569")}
+var current_pet := "cat"
 var heart_left := 0.0
 var anim_time := 0.0
 
@@ -26,12 +30,19 @@ func setup(target: Sprite2D) -> void:
 	hat.scale = Vector2(4, 4)
 	hat.visible = false
 	add_child(hat)
+	setup_flag()
 	setup_heart()
 	setup_bubble()
 	setup_zzz()
 
 
 func set_pet(pet_id: String) -> void:
+	current_pet = pet_id
+	paw.texture = pixel_art([
+		".##.",
+		"#oo#",
+		".##.",
+	], {"#": Color("3a241e"), "o": paw_colors[pet_id]})
 	sprite.texture = load("res://%s.png" % pet_id)
 	sprite.hframes = 4
 	sprite.vframes = 4
@@ -94,6 +105,45 @@ func place_hat(row: int) -> void:
 	if sprite.flip_h:
 		x = 32.0 - x
 	hat.position = Vector2(x - 3.5, head.y - 4.0) * 4.0
+
+
+func setup_flag() -> void:
+	flag.texture = pixel_art([
+		"#......",
+		"#rrrrr.",
+		"#rwrwrr",
+		"#rwwwrr",
+		"#rrwrrr",
+		"#rrrrr.",
+		"#......",
+		"#......",
+		"#......",
+		"#......",
+		"#......",
+		"#......",
+		"#......",
+	], {"#": Color("6b4226"), "r": Color("e8556f"), "w": Color.WHITE})
+	flag.centered = false
+	flag.offset = Vector2(-0.5, -12)     # 깃대 아래쪽을 중심으로 흔든다
+	flag.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	paw.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	paw.scale = Vector2(4, 4)
+	for node in [flag, paw]:
+		node.visible = false
+		add_child(node)
+
+
+func wave_flag(active: bool) -> void:
+	flag.visible = active
+	paw.visible = active
+	if not active:
+		return
+	var side := -1.0 if sprite.flip_h else 1.0
+	var hand := Vector2(64 + side * 22, 100)
+	flag.position = hand
+	flag.scale = Vector2(4 * side, 4)
+	flag.rotation = side * (0.12 + sin(anim_time * 8.0) * 0.25)
+	paw.position = hand
 
 
 func show_heart() -> void:

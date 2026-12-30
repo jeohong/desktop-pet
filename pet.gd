@@ -12,6 +12,8 @@ const WALK_SPEED := 60.0   # 초당 걷는 거리
 const GRAVITY := 1800.0    # 떨어지는 가속도
 const JUMP_SPEED := 450.0
 const PLAY_TIME := 20.0     # 놀이 시간(초)
+const CHEER_TIME := 4.0     # 깃발 흔드는 시간(초)
+const CHEER_CHANCE := 0.2   # 걷다 쉴 때 스스로 흔들 확률
 const CHASE_SPEED := 180.0  # 장난감을 쫓는 속도
 
 enum State { WALK, REST, SLEEP }
@@ -27,6 +29,7 @@ var play_left := 0.0       # 0보다 크면 노는 중
 var catches := 0
 var caught := false        # 이번 점프에서 이미 잡았는지
 var jump_wait := 0.0
+var cheering := false
 
 var state := State.WALK
 var state_time := 5.0      # 지금 상태가 끝날 때까지 남은 시간(초)
@@ -62,6 +65,7 @@ func _ready() -> void:
 	add_child(toy)
 	toy.setup()
 	menu.play_requested.connect(toggle_play)
+	menu.flag_requested.connect(cheer)
 	change_state(State.WALK)
 
 
@@ -103,6 +107,7 @@ func _on_size_selected(index: int) -> void:
 
 func change_state(next: State) -> void:
 	state = next
+	cheering = false
 	match state:
 		State.WALK:
 			state_time = randf_range(4.0, 10.0)
@@ -119,7 +124,10 @@ func update_state(delta: float) -> void:
 		return
 	match state:
 		State.WALK:
-			change_state(State.REST)
+			if randf() < CHEER_CHANCE:
+				cheer()
+			else:
+				change_state(State.REST)
 		State.REST:
 			change_state(State.SLEEP if randf() < 0.4 else State.WALK)
 		State.SLEEP:
@@ -127,6 +135,14 @@ func update_state(delta: float) -> void:
 
 
 # ── 반응 ──
+
+# 앉아서 깃발을 흔든다
+func cheer() -> void:
+	if play_left > 0.0:
+		return
+	change_state(State.REST)
+	state_time = CHEER_TIME
+	cheering = true
 
 func stroke() -> void:
 	if data.add_pet_point() and randf() < PetData.STROKE_DROP_CHANCE:
@@ -227,6 +243,7 @@ func _process(delta: float) -> void:
 	if hairballs.is_drop_time(delta):
 		drop_hairball()
 	view.update_effects(delta, data.is_hungry(), state == State.SLEEP)
+	view.wave_flag(cheering and not dragging and not jumping and play_left <= 0.0)
 	if menu.visible:          # 메뉴를 고르는 동안은 멈춘다
 		return
 	if play_left > 0.0:

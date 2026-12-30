@@ -6,6 +6,7 @@ signal size_selected(index: int)
 signal feed_requested
 signal shop_requested
 signal play_requested
+signal flag_requested
 signal quit_requested
 
 const PetData := preload("res://pet_data.gd")
@@ -15,6 +16,7 @@ const ID_AFFINITY := 102
 const ID_COINS := 103
 const ID_SHOP := 104
 const ID_PLAY := 105
+const ID_FLAG := 106
 const ID_SIZE := 200        # 200, 201, 202 = 작게, 보통, 크게
 
 
@@ -31,6 +33,7 @@ func setup(screen_scale: float) -> void:
 	set_item_disabled(get_item_index(ID_COINS), true)
 	add_item("밥 주기", ID_FEED)
 	add_item("놀아주기", ID_PLAY)
+	add_item("깃발 흔들기", ID_FLAG)
 	add_item("상점", ID_SHOP)
 	add_item("종료", ID_QUIT)
 	add_theme_font_size_override("font_size", int(14 * screen_scale))
@@ -58,6 +61,8 @@ func _on_id_pressed(id: int) -> void:
 		quit_requested.emit()
 	elif id == ID_PLAY:
 		play_requested.emit()
+	elif id == ID_FLAG:
+		flag_requested.emit()
 	elif id == ID_SHOP:
 		shop_requested.emit()
 	elif id == ID_FEED:
