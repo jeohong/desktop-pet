@@ -5,8 +5,8 @@ const PetData := preload("res://pet_data.gd")
 const Hairball := preload("res://hairball.gd")
 const TrashBin := preload("res://trash_bin.gd")
 
-const DROP_MIN := 30.0      # 테스트용 30초. 확인 후 600.0 (10분)
-const DROP_MAX := 30.0      # 테스트용 30초. 확인 후 1200.0 (20분)
+const DROP_MIN := 600.0     # 10분
+const DROP_MAX := 1200.0    # 20분
 const MAX_BALLS := 5
 
 var data: PetData
