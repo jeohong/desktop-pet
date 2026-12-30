@@ -14,11 +14,22 @@ const PET_COOLDOWN := 60       # 쓰다듬기 점수는 1분에 한 번
 const POINTS_PER_LEVEL := 10
 const JUMP_LEVEL := 2          # 이 레벨부터 기분 좋으면 점프
 
+const COIN_INTERVAL := 60.0    # 켜둔 시간 60초마다
+const TIME_COINS := 1
+const PET_COINS := 2           # 쓰다듬기(친밀도와 같은 쿨타임)
+const FEED_COINS := 10
+const HAIRBALL_COINS := 3
+const GOLDEN_COINS := 30
+const GOLDEN_CHANCE := 0.05    # 황금 털뭉치 확률
+const STROKE_DROP_CHANCE := 0.2
+
 var pet_index := 0
 var size_index := 1
 var last_fed := 0              # 마지막으로 밥 먹은 시각(유닉스 시간)
 var affinity := [0, 0]         # PETS 순서대로 따로 저장
 var last_pet_point := [0, 0]
+var coins := 0                 # 고양이와 강아지가 함께 쓴다
+var coin_time := 0.0           # 다음 코인까지 쌓인 시간
 
 
 func load_data() -> void:
@@ -30,6 +41,7 @@ func load_data() -> void:
 		last_fed = config.get_value("pet", "last_fed", last_fed)
 		for i in PETS.size():
 			affinity[i] = config.get_value("affinity", PETS[i], 0)
+		coins = config.get_value("wallet", "coins", 0)
 	save_data()
 
 
@@ -40,6 +52,7 @@ func save_data() -> void:
 	config.set_value("pet", "last_fed", last_fed)
 	for i in PETS.size():
 		config.set_value("affinity", PETS[i], affinity[i])
+	config.set_value("wallet", "coins", coins)
 	config.save(SAVE_PATH)
 
 
@@ -83,15 +96,35 @@ func can_jump() -> bool:
 
 
 # 쓰다듬기 점수는 쿨타임이 지났을 때만
-func add_pet_point() -> void:
+func add_pet_point() -> bool:
 	if now() - last_pet_point[pet_index] < PET_COOLDOWN:
-		return
+		return false
 	last_pet_point[pet_index] = now()
 	affinity[pet_index] += PET_POINTS
+	coins += PET_COINS
 	save_data()
+	return true
+
+
+# 털뭉치를 버리고 받은 코인 수를 돌려준다
+func collect_hairball(golden: bool) -> int:
+	var amount := GOLDEN_COINS if golden else HAIRBALL_COINS
+	coins += amount
+	save_data()
+	return amount
 
 
 func feed() -> void:
 	last_fed = now()
 	affinity[pet_index] += FEED_POINTS
+	coins += FEED_COINS
 	save_data()
+
+
+# 켜둔 시간만큼 코인을 준다
+func add_play_time(delta: float) -> void:
+	coin_time += delta
+	if coin_time >= COIN_INTERVAL:
+		coin_time -= COIN_INTERVAL
+		coins += TIME_COINS
+		save_data()

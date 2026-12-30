@@ -4,6 +4,7 @@ extends Node2D
 const PetData := preload("res://pet_data.gd")
 const PetView := preload("res://pet_view.gd")
 const PetMenu := preload("res://pet_menu.gd")
+const Hairballs := preload("res://hairballs.gd")
 
 const WALK_SPEED := 60.0   # 초당 걷는 거리
 const GRAVITY := 1800.0    # 떨어지는 가속도
@@ -14,6 +15,7 @@ enum State { WALK, REST, SLEEP }
 var data := PetData.new()
 var view := PetView.new()
 var menu := PetMenu.new()
+var hairballs := Hairballs.new()
 
 var state := State.WALK
 var state_time := 5.0      # 지금 상태가 끝날 때까지 남은 시간(초)
@@ -38,6 +40,8 @@ func _ready() -> void:
 	view.set_pet(data.pet_id())
 	apply_size()
 	setup_menu()
+	add_child(hairballs)
+	hairballs.setup(data)
 	change_state(State.WALK)
 
 
@@ -105,8 +109,14 @@ func update_state(delta: float) -> void:
 # ── 반응 ──
 
 func stroke() -> void:
-	data.add_pet_point()
+	if data.add_pet_point() and randf() < PetData.STROKE_DROP_CHANCE:
+		drop_hairball()
 	be_happy()
+
+
+func drop_hairball() -> void:
+	var center := window.position + window.size / 2
+	hairballs.drop(center, window.current_screen)
 
 
 func feed() -> void:
@@ -146,6 +156,9 @@ func current_anim(falling: bool) -> int:
 
 
 func _process(delta: float) -> void:
+	data.add_play_time(delta)
+	if hairballs.is_drop_time(delta):
+		drop_hairball()
 	view.update_effects(delta, data.is_hungry(), state == State.SLEEP)
 	if menu.visible:          # 메뉴를 고르는 동안은 멈춘다
 		return

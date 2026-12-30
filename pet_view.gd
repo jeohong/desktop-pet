@@ -114,7 +114,7 @@ func setup_zzz() -> void:
 
 
 # 그림 파일 없이 글자 배열로 도트 그림을 만든다
-func pixel_art(rows: Array, colors: Dictionary) -> ImageTexture:
+static func pixel_art(rows: Array, colors: Dictionary) -> ImageTexture:
 	var width: int = rows[0].length()
 	var image := Image.create_empty(width, rows.size(), false, Image.FORMAT_RGBA8)
 	for y in rows.size():
